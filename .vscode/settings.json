@@ -1,3 +1,5 @@
 {
-    "python-envs.defaultEnvManager": "ms-python.python:system"
+    "python-envs.defaultEnvManager": "ms-python.python:system",
+    "cmake.sourceDirectory": "/Users/kmavridis/Desktop/phys-edge/firmware",
+    "idf.currentSetup": "/Users/kmavridis/.espressif/v6.1.1/esp-idf"
 }

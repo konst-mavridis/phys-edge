@@ -2,6 +2,8 @@
 #define PHYS_EDGE_MODEL_H
 
 #include <math.h>
+#include <stdint.h>
+#include <stdbool.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -16,6 +18,8 @@ extern "C" {
 #define PHYS_A0 9.77003098e+00f
 #define PHYS_A1 1.57100286e+01f
 #define PHYS_A2 2.87642689e+01f
+#define PHYS_IRR_DECAY 7.00000000e-01f
+#define PHYS_HORIZON 12
 
 // --- 2. Residual MLP Weights & Biases (6 -> 24 -> 24 -> 1) ---
 static const float MLP_W0[144] = { 2.61174947e-01f, 1.96733320e+00f, -5.02921224e-01f, 3.34559172e-01f, -9.88521352e-02f, 1.48801459e-02f, -1.45932689e-01f, 3.88941228e-01f, 1.18487096e+00f, -2.86374897e-01f, 4.28579701e-03f, 1.36205658e-01f, 2.47346014e-01f, -2.11400938e+00f, 6.10423803e-01f, -1.57005683e-01f, 1.96190521e-01f, -3.58513892e-02f, -3.74986768e-01f, -8.81553948e-01f, -9.10845637e-01f, -2.37002105e-01f, -3.01816668e-02f, 1.08781219e-01f, -5.21337271e-01f, -6.96970940e-01f, -1.47677553e+00f, -2.30331585e-01f, -2.93080583e-02f, 4.47076038e-02f, 4.22183573e-01f, -2.18208408e+00f, 1.00556612e+00f, 7.65412450e-02f, -8.03143010e-02f, 2.76068836e-01f, -8.69325362e-03f, 2.04271841e+00f, -6.72193050e-01f, -1.45589486e-01f, 4.76769656e-02f, -4.33467664e-02f, 2.30096728e-01f, 1.84566760e+00f, -3.71608675e-01f, -1.06096752e-01f, 2.17185438e-01f, 4.29258868e-03f, 2.34884068e-01f, 2.42120242e+00f, -1.12604821e+00f, -1.24315374e-01f, -2.59767830e-01f, 2.41937593e-01f, 2.20033601e-01f, 1.27900362e+00f, 4.17978406e-01f, 9.92124453e-02f, 2.74333477e-01f, -3.16510290e-01f, -4.98820283e-03f, -2.23196077e+00f, 6.43934548e-01f, -1.95576519e-01f, 5.51389530e-02f, -1.30863087e-02f, 4.61088806e-01f, -1.24901271e+00f, -8.76969099e-02f, -1.73403919e-01f, 2.90315300e-01f, 1.06084108e-01f, 3.29639375e-01f, 1.92914271e+00f, -9.44518447e-01f, -3.58866096e-01f, -2.40045458e-01f, 8.29038844e-02f, 7.33507946e-02f, 2.21247768e+00f, -1.04422247e+00f, -2.90382564e-01f, 1.60184607e-01f, -1.22376010e-01f, 1.41215384e-01f, -8.66623223e-01f, -1.21185267e+00f, -3.32267553e-01f, -1.23379575e-02f, 1.47704169e-01f, 1.71752363e-01f, -2.16337180e+00f, 1.06295598e+00f, 3.39379787e-01f, -1.57032266e-01f, -1.76671252e-01f, 2.98528284e-01f, -1.63587892e+00f, 1.13015279e-01f, -5.13220668e-01f, -2.23600775e-01f, 1.34302452e-01f, -6.86482787e-02f, -2.27349687e+00f, 9.30155575e-01f, -2.81777829e-01f, -3.53451043e-01f, -1.24221750e-01f, -3.53568196e-01f, -2.42435384e+00f, 1.06687915e+00f, 8.03551003e-02f, 9.16700736e-02f, -2.42055550e-01f, -2.10907787e-01f, -1.86537051e+00f, 6.87952220e-01f, -2.30650395e-01f, -1.36705011e-01f, -2.51586258e-01f, -1.01378504e-02f, -1.76231384e+00f, 1.81300312e-01f, -2.54950047e-01f, -2.01426461e-01f, -2.94707809e-02f, -9.32057798e-02f, -1.90180457e+00f, 4.96002227e-01f, -8.35894346e-02f, 2.74861932e-01f, 5.77690154e-02f, -1.95984349e-01f, 2.05595493e+00f, -7.79390156e-01f, -2.34398488e-02f, -1.45796001e-01f, -3.68626058e-01f, -4.21529189e-02f, 1.64236093e+00f, -9.39127564e-01f, -3.74581426e-01f, 1.48215294e-01f, -1.02376573e-01f };
@@ -25,7 +29,7 @@ static const float MLP_B1[24] = { -1.14938244e-01f, -7.57161304e-02f, 1.33429706
 static const float MLP_W2[24] = { 6.98218048e-02f, 4.83977832e-02f, 2.16573402e-01f, -3.37412022e-02f, -3.65874171e-02f, -1.21161051e-01f, 8.30960721e-02f, 2.09848508e-02f, 5.79545945e-02f, -6.08022846e-02f, -4.36620675e-02f, -4.98732403e-02f, -6.59628361e-02f, -6.75324202e-02f, -4.20623645e-02f, 3.22752260e-02f, -3.26309465e-02f, -7.95603991e-02f, -4.25030589e-02f, -1.18101444e-02f, 3.90246771e-02f, -6.48856759e-02f, 3.27394009e-02f, 7.60036334e-02f };
 static const float MLP_B2[1] = { -1.96697116e-02f };
 
-// --- 3. State & Inference Step ---
+// --- 3. Core Hybrid Inference Step ---
 typedef struct {
     float theta;
     float irr_cum;
@@ -51,9 +55,9 @@ static inline float phys_edge_step(
     float temp_c
 ) {
     float theta = state->theta;
-    float irr_cum = 7.00000000e-01f * state->irr_cum + irr_mm;
+    float irr_cum = PHYS_IRR_DECAY * state->irr_cum + irr_mm;
 
-    // 1. Physics Core (SoilWaterPhysics::step)
+    // Physics Core (SoilWaterPhysics)
     float Ep = phys_softplusf(PHYS_A0 + PHYS_A1 * vpd_kpa + PHYS_A2 * light_norm, 1.0f) * 0.045f;
     float r = (theta - PHYS_THETA_R) / (PHYS_THETA_FC - PHYS_THETA_R + 1e-6f);
     float r_clamped = phys_clampf(r, 1e-6f, 1.0f);
@@ -65,7 +69,7 @@ static inline float phys_edge_step(
     float dt_theta = net_water / PHYS_Z;
     float theta_phys = phys_clampf(theta + dt_theta, 0.01f, 0.60f);
 
-    // 2. Residual MLP (6 -> 24 -> 24 -> 1, Tanh)
+    // Residual MLP (6 -> 24 -> 24 -> 1, Tanh)
     float x[6] = {
         theta,
         irr_mm / 30.0f,
@@ -104,6 +108,234 @@ static inline float phys_edge_step(
     state->theta = theta_next;
     state->irr_cum = irr_cum;
     return theta_next;
+}
+
+// --- 4. Dual-Horizon Physics-Informed Anomaly Detector (1-Step + 12-Step CUSUM) ---
+typedef enum {
+    PHYS_FAULT_NONE = 0,
+    PHYS_FAULT_ABRUPT_ACTUATOR = 1,   // e.g. Pump clog / disconnected line
+    PHYS_FAULT_INCIPIENT_DRIFT = 2    // e.g. Sensor drift / pot leak
+} phys_fault_code_t;
+
+typedef struct {
+    float theta_meas;
+    float irr_cmd;
+    float irr_cum;
+    float vpd_kpa;
+    float light_norm;
+    float temp_c;
+} phys_hist_entry_t;
+
+typedef struct {
+    phys_hist_entry_t ring[PHYS_HORIZON];
+    uint8_t head;
+    uint8_t count;
+    float irr_cum_acc;
+    float cusum_pos;
+    float cusum_neg;
+    float cusum_slack;
+    float tau_fast;
+    float tau_slow;
+    bool latched_alarm;
+    phys_fault_code_t last_fault;
+} phys_observer_t;
+
+static inline void phys_observer_init(
+    phys_observer_t *obs,
+    float cusum_slack,
+    float tau_fast,
+    float tau_slow
+) {
+    obs->head = 0;
+    obs->count = 0;
+    obs->irr_cum_acc = 0.0f;
+    obs->cusum_pos = 0.0f;
+    obs->cusum_neg = 0.0f;
+    obs->cusum_slack = cusum_slack;
+    obs->tau_fast = tau_fast;
+    obs->tau_slow = tau_slow;
+    obs->latched_alarm = false;
+    obs->last_fault = PHYS_FAULT_NONE;
+}
+
+static inline void phys_observer_reset_alarm(phys_observer_t *obs) {
+    obs->cusum_pos = 0.0f;
+    obs->cusum_neg = 0.0f;
+    obs->latched_alarm = false;
+    obs->last_fault = PHYS_FAULT_NONE;
+}
+
+/*
+ * Ενημερώνει τον Dual-Horizon Detector σε κάθε βήμα t (5 min).
+ * Καλείται ΠΡΙΝ αποφασιστεί η νέα εντολή ποτίσματος του βήματος t,
+ * δίνοντας τη νέα μέτρηση theta_meas_t.
+ */
+static inline phys_fault_code_t phys_observer_update(
+    phys_observer_t *obs,
+    float theta_meas_t,
+    float *out_fast_res,
+    float *out_cusum_score
+) {
+    float fast_res = 0.0f;
+    float cusum_score = 0.0f;
+
+    if (obs->count > 0) {
+        // Προηγούμενο δείγμα (t - 1)
+        uint8_t prev_idx = (uint8_t)((obs->head + PHYS_HORIZON - 1) % PHYS_HORIZON);
+        phys_hist_entry_t prev = obs->ring[prev_idx];
+
+        phys_edge_state_t st1 = { prev.theta_meas, (prev.irr_cum - prev.irr_cmd) / PHYS_IRR_DECAY };
+        float pred_1 = phys_edge_step(&st1, prev.irr_cmd, prev.vpd_kpa, prev.light_norm, prev.temp_c);
+        fast_res = fabsf(theta_meas_t - pred_1);
+
+        if (fast_res > obs->tau_fast) {
+            obs->latched_alarm = true;
+            obs->last_fault = PHYS_FAULT_ABRUPT_ACTUATOR;
+        }
+    }
+
+    if (obs->count == PHYS_HORIZON) {
+        // Παλαιότερο δείγμα στον ring buffer (t - 12)
+        uint8_t oldest_idx = obs->head;
+        phys_hist_entry_t oldest = obs->ring[oldest_idx];
+
+        phys_edge_state_t st12 = {
+            oldest.theta_meas,
+            (oldest.irr_cum - oldest.irr_cmd) / PHYS_IRR_DECAY
+        };
+
+        for (uint8_t k = 0; k < PHYS_HORIZON; k++) {
+            uint8_t idx = (uint8_t)((oldest_idx + k) % PHYS_HORIZON);
+            phys_hist_entry_t e = obs->ring[idx];
+            phys_edge_step(&st12, e.irr_cmd, e.vpd_kpa, e.light_norm, e.temp_c);
+        }
+
+        float res_12 = theta_meas_t - st12.theta;
+        float cp = obs->cusum_pos + res_12 - obs->cusum_slack;
+        float cn = obs->cusum_neg - res_12 - obs->cusum_slack;
+        obs->cusum_pos = (cp > 0.0f) ? cp : 0.0f;
+        obs->cusum_neg = (cn > 0.0f) ? cn : 0.0f;
+        cusum_score = (obs->cusum_pos > obs->cusum_neg) ? obs->cusum_pos : obs->cusum_neg;
+
+        if (cusum_score > obs->tau_slow) {
+            obs->latched_alarm = true;
+            if (obs->last_fault == PHYS_FAULT_NONE) {
+                obs->last_fault = PHYS_FAULT_INCIPIENT_DRIFT;
+            }
+        }
+    }
+
+    if (out_fast_res) *out_fast_res = fast_res;
+    if (out_cusum_score) *out_cusum_score = cusum_score;
+    return obs->last_fault;
+}
+
+/* Καταχωρεί τις συνθήκες και την εντολή ποτίσματος του τρέχοντος βήματος t μετά τον έλεγχο. */
+static inline void phys_observer_push_step(
+    phys_observer_t *obs,
+    float theta_meas_t,
+    float irr_cmd_t,
+    float vpd_kpa_t,
+    float light_norm_t,
+    float temp_c_t
+) {
+    obs->irr_cum_acc = PHYS_IRR_DECAY * obs->irr_cum_acc + irr_cmd_t;
+    obs->ring[obs->head] = (phys_hist_entry_t){
+        .theta_meas = theta_meas_t,
+        .irr_cmd = irr_cmd_t,
+        .irr_cum = obs->irr_cum_acc,
+        .vpd_kpa = vpd_kpa_t,
+        .light_norm = light_norm_t,
+        .temp_c = temp_c_t
+    };
+    obs->head = (uint8_t)((obs->head + 1) % PHYS_HORIZON);
+    if (obs->count < PHYS_HORIZON) {
+        obs->count++;
+    }
+}
+
+// --- 5. Zone-MPC Controller (12-Step Receding Horizon, Deadband + Switching Penalty) ---
+typedef struct {
+    float zone_low;
+    float zone_high;
+    float theta_stress;
+    float w_zone;
+    float w_stress;
+    float w_drain;
+    float w_water;
+    float w_switch;
+} phys_mpc_config_t;
+
+static inline phys_mpc_config_t phys_mpc_default_config(void) {
+    return (phys_mpc_config_t){
+        .zone_low = 0.265f,
+        .zone_high = 0.315f,
+        .theta_stress = 0.250f,
+        .w_zone = 40.0f,
+        .w_stress = 300.0f,
+        .w_drain = 100.0f,
+        .w_water = 0.015f,
+        .w_switch = 0.065f
+    };
+}
+
+static inline float phys_mpc_select_action(
+    const phys_mpc_config_t *cfg,
+    float theta_init,
+    float irr_cum_init,
+    uint32_t t_step,
+    float vpd_curr,
+    float light_curr,
+    float temp_curr
+) {
+    const float candidate_doses[5] = { 0.0f, 6.0f, 10.0f, 14.0f, 18.0f };
+    const float two_pi = 6.283185307f;
+    const float half_pi = 1.570796327f;
+
+    float phase_now = two_pi * (float)(t_step % 288U) / 288.0f - half_pi;
+    float sin_now = sinf(phase_now);
+    if (sin_now < 0.15f) sin_now = 0.15f;
+
+    float best_cost = 1e30f;
+    float best_u = 0.0f;
+
+    for (int c = 0; c < 5; c++) {
+        float u0 = candidate_doses[c];
+        phys_edge_state_t sim = { theta_init, irr_cum_init };
+        float cost = cfg->w_water * u0 + ((u0 > 0.0f) ? cfg->w_switch : 0.0f);
+
+        for (int k = 0; k < PHYS_HORIZON; k++) {
+            float u_k = (k == 0) ? u0 : 0.0f;
+
+            float phase_k = two_pi * (float)((t_step + (uint32_t)k) % 288U) / 288.0f - half_pi;
+            float sin_k = sinf(phase_k);
+            float ratio = ((sin_k > 0.0f) ? sin_k : 0.0f) / sin_now;
+            ratio = phys_clampf(ratio, 0.2f, 1.4f);
+
+            float vpd_k = vpd_curr * ratio;
+            float light_k = phys_clampf(light_curr * ratio, 0.0f, 1.0f);
+
+            float th = phys_edge_step(&sim, u_k, vpd_k, light_k, temp_curr);
+
+            float low_viol = (cfg->zone_low > th) ? (cfg->zone_low - th) : 0.0f;
+            float high_viol = (th > cfg->zone_high) ? (th - cfg->zone_high) : 0.0f;
+            float zone_err = low_viol * low_viol + high_viol * high_viol;
+
+            float stress_viol = (cfg->theta_stress > th) ? (cfg->theta_stress - th) : 0.0f;
+            float drain_viol = (th > PHYS_THETA_FC) ? (th - PHYS_THETA_FC) : 0.0f;
+
+            cost += cfg->w_zone * zone_err
+                  + cfg->w_stress * (stress_viol * stress_viol)
+                  + cfg->w_drain * (drain_viol * drain_viol);
+        }
+
+        if (cost < best_cost) {
+            best_cost = cost;
+            best_u = u0;
+        }
+    }
+
+    return best_u;
 }
 
 #ifdef __cplusplus
