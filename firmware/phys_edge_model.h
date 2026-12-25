@@ -312,9 +312,9 @@ typedef struct {
 
 static inline phys_mpc_config_t phys_mpc_default_config(void) {
     return (phys_mpc_config_t){
-        .zone_low = 0.265f,
-        .zone_high = 0.315f,
-        .theta_stress = 0.250f,
+        .zone_low = 0.280f,
+        .zone_high = 0.360f,
+        .theta_stress = 0.255f,
         .w_zone = 40.0f,
         .w_stress = 300.0f,
         .w_drain = 100.0f,
@@ -332,7 +332,7 @@ static inline float phys_mpc_select_action(
     float light_curr,
     float temp_curr
 ) {
-    const float candidate_doses[5] = { 0.0f, 6.0f, 10.0f, 14.0f, 18.0f };
+    const float candidate_doses[5] = { 0.0f, 0.5f, 1.0f, 1.5f, 2.5f };
     const float two_pi = 6.283185307f;
     const float half_pi = 1.570796327f;
 

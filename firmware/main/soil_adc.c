@@ -1,6 +1,7 @@
 #include "soil_adc.h"
 #include "phys_edge_model.h"
 
+#include <math.h>
 #include <stdlib.h>
 #include <stdbool.h>
 #include "esp_log.h"
@@ -19,11 +20,15 @@ static const char *TAG = "SOIL_ADC";
 #define NUM_SAMPLES         32
 #define TRIM_COUNT          4               // Απόρριψη 4 μικρότερων & 4 μεγαλύτερων
 
-// Προσωρινές σταθερές βαθμονόμησης (ενημέρωσε με πραγματικά V_dry / V_wet)
-#define V_DRY_MV            2600.0f
-#define V_WET_MV            1200.0f
-#define THETA_DRY           0.03f
-#define THETA_WET           0.48f
+// Τελικές σταθερές βαθμονόμησης (Μείγμα 80% φυτόχωμα + 20% περλίτης, Γλάστρα 9.0L)
+#define V_DRY_MV            1961.0f   // Αρχική υγρασία μείγματος από τη σακούλα
+#define V_WET_MV            1798.0f   // Field Capacity μετά από πότισμα & 15 min αποστράγγιση
+#define THETA_DRY           0.12f
+#define THETA_WET           0.42f
+
+// Θερμοκρασιακή αντιστάθμιση (από overnight logs: R^2 = 0.9817, n=107)
+#define SOIL_TEMP_REF_C     20.0f
+#define SOIL_DTHETA_DT      (-0.01671f)
 
 static adc_oneshot_unit_handle_t s_adc_handle = NULL;
 static adc_cali_handle_t s_cali_handle = NULL;
@@ -116,17 +121,35 @@ esp_err_t soil_adc_read_theta(float *out_theta)
         return ESP_ERR_INVALID_ARG;
     }
 
+    if (fabsf(V_WET_MV - V_DRY_MV) < 1e-3f) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
     float mv = 0.0f;
     esp_err_t err = soil_adc_read_mv(&mv);
     if (err != ESP_OK) {
         return err;
     }
 
-    float ratio =  (mv - V_DRY_MV) / (V_WET_MV - V_DRY_MV);
-    if (fabsf(V_WET_MV - V_DRY_MV) < 1e-3f) {
-        return ESP_ERR_INVALID_ARG;
-    }
+    float ratio = (mv - V_DRY_MV) / (V_WET_MV - V_DRY_MV);
     float theta_raw = THETA_DRY + ratio * (THETA_WET - THETA_DRY);
     *out_theta = phys_clampf(theta_raw, 0.01f, 0.60f);
+    return ESP_OK;
+}
+
+esp_err_t soil_adc_read_theta_compensated(float temp_c, float *out_theta)
+{
+    if (!out_theta) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    float theta_raw = 0.0f;
+    esp_err_t err = soil_adc_read_theta(&theta_raw);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    float theta_comp = theta_raw - SOIL_DTHETA_DT * (temp_c - SOIL_TEMP_REF_C);
+    *out_theta = phys_clampf(theta_comp, 0.01f, 0.60f);
     return ESP_OK;
 }

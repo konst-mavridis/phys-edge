@@ -6,14 +6,16 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
+#include "driver/gpio.h"
 #include "driver/i2c_master.h"
 
 static const char *TAG = "SENSORS_I2C";
 
-// I2C Bus Pins & Speed
+// I2C Bus Pins, Power-Gating Pin & Speed
 #define I2C_MASTER_PORT         I2C_NUM_0
 #define I2C_SDA_PIN             GPIO_NUM_8
 #define I2C_SCL_PIN             GPIO_NUM_9
+#define I2C_PWR_PIN             GPIO_NUM_10     // Power-gating rail for hard power-cycle recovery
 #define I2C_FREQ_HZ             100000
 #define I2C_TIMEOUT_MS          100
 
@@ -61,6 +63,25 @@ static i2c_master_bus_handle_t s_bus_handle = NULL;
 static i2c_master_dev_handle_t s_bh1750_dev = NULL;
 static i2c_master_dev_handle_t s_bme280_dev = NULL;
 static bme280_calib_t s_calib;
+
+static esp_err_t sensors_power_rail_on(void)
+{
+    gpio_config_t pwr_cfg = {
+        .pin_bit_mask = (1ULL << I2C_PWR_PIN),
+        .mode = GPIO_MODE_OUTPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,
+    };
+    esp_err_t err = gpio_config(&pwr_cfg);
+    if (err != ESP_OK) {
+        return err;
+    }
+    gpio_set_drive_capability(I2C_PWR_PIN, GPIO_DRIVE_CAP_3);
+    gpio_set_level(I2C_PWR_PIN, 1);
+    vTaskDelay(pdMS_TO_TICKS(50));
+    return ESP_OK;
+}
 
 static esp_err_t bme280_read_reg(uint8_t reg, uint8_t *buf, size_t len)
 {
@@ -165,12 +186,8 @@ static float compute_vpd_kpa(float temp_c, float rh_pct)
     return (vpd > 0.0f) ? vpd : 0.0f;
 }
 
-esp_err_t sensors_i2c_init(void)
+static esp_err_t sensors_bus_and_devices_setup(void)
 {
-    if (s_bus_handle != NULL) {
-        return ESP_ERR_INVALID_STATE;
-    }
-
     i2c_master_bus_config_t bus_cfg = {
         .clk_source = I2C_CLK_SRC_DEFAULT,
         .i2c_port = I2C_MASTER_PORT,
@@ -187,7 +204,8 @@ esp_err_t sensors_i2c_init(void)
     }
 
     // I2C Bus Diagnostic Scan
-    ESP_LOGI(TAG, "Scanning I2C bus (SDA=GPIO%d, SCL=GPIO%d)...", I2C_SDA_PIN, I2C_SCL_PIN);
+    ESP_LOGI(TAG, "Scanning I2C bus (SDA=GPIO%d, SCL=GPIO%d, PWR=GPIO%d)...",
+             I2C_SDA_PIN, I2C_SCL_PIN, I2C_PWR_PIN);
     for (uint8_t addr = 0x08; addr < 0x78; addr++) {
         if (i2c_master_probe(s_bus_handle, addr, 50) == ESP_OK) {
             ESP_LOGI(TAG, "  -> Found I2C device at 0x%02X", addr);
@@ -228,25 +246,31 @@ esp_err_t sensors_i2c_init(void)
     uint8_t chip_id = 0;
     err = bme280_read_reg(BME280_REG_CHIP_ID, &chip_id, 1);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "Bosch sensor (0x%02X) failed reading CHIP_ID: %s", BME280_ADDR, esp_err_to_name(err));
+        ESP_LOGE(TAG, "BME280 (0x%02X) failed reading CHIP_ID: %s", BME280_ADDR, esp_err_to_name(err));
         goto cleanup;
     }
 
     err = bme280_load_calibration();
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "Bosch sensor failed loading calibration: %s", esp_err_to_name(err));
+        ESP_LOGE(TAG, "BME280 failed loading calibration: %s", esp_err_to_name(err));
         goto cleanup;
     }
 
-    err = bme280_write_reg(BME280_REG_CTRL_MEAS, 0x27);
-    if (err != ESP_OK) goto cleanup;
-
+    // CONFIG (0xF5): standby 1000 ms, IIR filter x4
     err = bme280_write_reg(BME280_REG_CONFIG, 0xA8);
     if (err != ESP_OK) goto cleanup;
 
+    // CTRL_HUM (0xF2 = 0x01): Humidity oversampling x1 (MUST be written before CTRL_MEAS!)
+    err = bme280_write_reg(BME280_REG_CTRL_HUM, 0x01);
+    if (err != ESP_OK) goto cleanup;
+
+    // CTRL_MEAS (0xF4 = 0x27): Temp x1, Press x1, Normal mode (latches CTRL_HUM)
+    err = bme280_write_reg(BME280_REG_CTRL_MEAS, 0x27);
+    if (err != ESP_OK) goto cleanup;
+
     vTaskDelay(pdMS_TO_TICKS(150));
-    ESP_LOGI(TAG, "I2C sensors initialized (%s @ 0x76, BH1750 @ 0x23)",
-             "BME280");
+    ESP_LOGI(TAG, "I2C sensors initialized (BME280 [ID=0x%02X] @ 0x%02X, BH1750 @ 0x%02X)",
+             chip_id, BME280_ADDR, BH1750_ADDR);
     return ESP_OK;
 
 cleanup:
@@ -254,8 +278,58 @@ cleanup:
     return err;
 }
 
+esp_err_t sensors_i2c_hard_reset(void)
+{
+    ESP_LOGW(TAG, "Executing hard power-cycle on sensor rail (GPIO%d)...", I2C_PWR_PIN);
+    sensors_i2c_deinit();
 
-esp_err_t sensors_i2c_read_all(env_telemetry_t *out_data)
+    // Drive PWR, SDA, and SCL LOW simultaneously so pull-ups cannot back-power sensors via ESD diodes
+    gpio_config_t discharge_cfg = {
+        .pin_bit_mask = (1ULL << I2C_PWR_PIN) | (1ULL << I2C_SDA_PIN) | (1ULL << I2C_SCL_PIN),
+        .mode = GPIO_MODE_OUTPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,
+    };
+    gpio_config(&discharge_cfg);
+    gpio_set_level(I2C_PWR_PIN, 0);
+    gpio_set_level(I2C_SDA_PIN, 0);
+    gpio_set_level(I2C_SCL_PIN, 0);
+    vTaskDelay(pdMS_TO_TICKS(200));
+
+    // Release SDA/SCL back to default state before re-enabling power and I2C master
+    gpio_reset_pin(I2C_SDA_PIN);
+    gpio_reset_pin(I2C_SCL_PIN);
+
+    esp_err_t err = sensors_power_rail_on();
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    return sensors_bus_and_devices_setup();
+}
+
+esp_err_t sensors_i2c_init(void)
+{
+    if (s_bus_handle != NULL) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    esp_err_t err = sensors_power_rail_on();
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    err = sensors_bus_and_devices_setup();
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "Initial I2C setup failed (%s), retrying after GPIO%d hard power-cycle...",
+                 esp_err_to_name(err), I2C_PWR_PIN);
+        err = sensors_i2c_hard_reset();
+    }
+    return err;
+}
+
+static esp_err_t sensors_read_once(env_telemetry_t *out_data)
 {
     if (!s_bus_handle || !out_data) {
         return ESP_ERR_INVALID_STATE;
@@ -270,7 +344,7 @@ esp_err_t sensors_i2c_read_all(env_telemetry_t *out_data)
     uint16_t raw_counts = ((uint16_t)lux_raw[0] << 8) | lux_raw[1];
     out_data->lux = (float)raw_counts / 1.2f;
 
-    // 2. Burst read Bosch sensor (8 bytes: 0xF7..0xFE)
+    // 2. Burst read BME280 (8 bytes: 0xF7..0xFE)
     uint8_t bme_raw[8] = {0};
     err = bme280_read_reg(BME280_REG_PRESS_MSB, bme_raw, sizeof(bme_raw));
     if (err != ESP_OK) {
@@ -287,6 +361,28 @@ esp_err_t sensors_i2c_read_all(env_telemetry_t *out_data)
     out_data->vpd_kpa       = compute_vpd_kpa(out_data->temperature_c, out_data->humidity_pct);
 
     return ESP_OK;
+}
+
+esp_err_t sensors_i2c_read_all(env_telemetry_t *out_data)
+{
+    if (!out_data) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    esp_err_t err = sensors_read_once(out_data);
+    if (err == ESP_OK) {
+        return ESP_OK;
+    }
+
+    ESP_LOGW(TAG, "I2C read error (%s) -> attempting GPIO%d hard power-cycle recovery",
+             esp_err_to_name(err), I2C_PWR_PIN);
+    err = sensors_i2c_hard_reset();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Hard power-cycle recovery failed: %s", esp_err_to_name(err));
+        return err;
+    }
+
+    return sensors_read_once(out_data);
 }
 
 esp_err_t sensors_i2c_deinit(void)

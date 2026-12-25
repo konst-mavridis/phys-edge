@@ -39,7 +39,7 @@ esp_err_t pump_relay_init(void)
 
     gpio_config_t io_cfg = {
         .pin_bit_mask = (1ULL << RELAY_GPIO_PIN),
-        .mode = GPIO_MODE_OUTPUT,
+        .mode = GPIO_MODE_OUTPUT_OD,
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
         .intr_type = GPIO_INTR_DISABLE,
@@ -62,7 +62,7 @@ esp_err_t pump_relay_init(void)
         return err;
     }
 
-    ESP_LOGI(TAG, "Pump relay initialized on GPIO%d (OFF state)", RELAY_GPIO_PIN);
+    ESP_LOGI(TAG, "Pump relay initialized on GPIO%d (Active-LOW Open-Drain, OFF state)", RELAY_GPIO_PIN);
     return ESP_OK;
 }
 

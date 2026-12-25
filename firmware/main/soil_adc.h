@@ -9,7 +9,7 @@ extern "C" {
     esp_err_t soil_adc_init(void);
     esp_err_t soil_adc_read_mv(float *out_mv);
     esp_err_t soil_adc_read_theta(float *out_theta);
-
+    esp_err_t soil_adc_read_theta_compensated(float temp_c, float *out_theta);
 #ifdef __cplusplus
 }
 #endif

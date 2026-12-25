@@ -4,12 +4,21 @@ idf_component_register(
         "soil_adc.c"
         "sensors_i2c.c"
         "pump_relay.c"
+        "gsheets_logger.c"
     INCLUDE_DIRS
         "."
         ".."
     REQUIRES
-        esp_driver_i2c
         esp_driver_gpio
+        esp_driver_i2c
         esp_adc
         esp_timer
+        spiffs
+        esp_wifi
+        esp_event
+        esp_netif
+        nvs_flash
+        esp_http_client
+        esp-tls
+        mbedtls
 )

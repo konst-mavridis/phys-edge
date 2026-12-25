@@ -17,6 +17,7 @@ typedef struct {
 
 esp_err_t sensors_i2c_init(void);
 esp_err_t sensors_i2c_read_all(env_telemetry_t *out_data);
+esp_err_t sensors_i2c_hard_reset(void);
 esp_err_t sensors_i2c_deinit(void);
 
 #ifdef __cplusplus
